@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mr-review"
+version = "0.1.0"
+description = "AI-powered merge request / pull request review agent (GitLab + GitHub, Gemini free tier)"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Barani kumar N" }]
+keywords = ["code-review", "merge-request", "pull-request", "gitlab", "github", "gemini", "ai", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13",
+    "python-gitlab>=4.0",
+    "PyGithub>=2.3",
+    "google-genai>=1.0",
+    "python-dotenv>=1.0",
+    "pydantic>=2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/baranidiva/mr-review"
+Issues = "https://github.com/baranidiva/mr-review/issues"
+
+[project.scripts]
+mr-review = "mr_review.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
