@@ -1,0 +1,8 @@
+{
+  "id": "clean-02-java-validation",
+  "category": "clean",
+  "language": "Java",
+  "title": "Validate transfer requests",
+  "description": "Rejects null accounts, self-transfers and non-positive amounts.",
+  "expected": []
+}

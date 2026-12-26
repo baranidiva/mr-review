@@ -1,0 +1,8 @@
+{
+  "id": "clean-01-python-refactor",
+  "category": "clean",
+  "language": "Python",
+  "title": "Extract display_name helper",
+  "description": "Pure refactor; behaviour is unchanged.",
+  "expected": []
+}

@@ -42,5 +42,8 @@ Issues = "https://github.com/baranidiva/mr-review/issues"
 [project.scripts]
 mr-review = "mr_review.cli:app"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

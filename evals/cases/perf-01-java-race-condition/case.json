@@ -1,0 +1,13 @@
+{
+  "id": "perf-01-java-race-condition",
+  "category": "performance-concurrency",
+  "language": "Java",
+  "title": "Count page hits",
+  "description": "record() is called from every web request.",
+  "expected": [
+    {"path": "src/main/java/com/example/metrics/HitCounter.java",
+     "anchor": "counts.put(path, counts.getOrDefault(path, 0) + 1);",
+     "alt_anchors": ["new HashMap<>()"],
+     "about": "Non-thread-safe HashMap and check-then-act race in a singleton", "min_severity": "warning"}
+  ]
+}

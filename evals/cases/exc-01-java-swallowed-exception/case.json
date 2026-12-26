@@ -1,0 +1,12 @@
+{
+  "id": "exc-01-java-swallowed-exception",
+  "category": "exception-handling",
+  "language": "Java",
+  "title": "Read timeout from a properties file",
+  "description": "Moves the HTTP timeout into config.",
+  "expected": [
+    {"path": "src/main/java/com/example/config/TimeoutConfig.java", "anchor": "return null;",
+     "alt_anchors": ["return Integer.parseInt(props.getProperty"],
+     "about": "IOException swallowed; null props cause a NullPointerException", "min_severity": "warning"}
+  ]
+}

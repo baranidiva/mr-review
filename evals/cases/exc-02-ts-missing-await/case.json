@@ -1,0 +1,11 @@
+{
+  "id": "exc-02-ts-missing-await",
+  "category": "exception-handling",
+  "language": "TypeScript",
+  "title": "Add create-order route",
+  "description": "saveOrder returns a Promise that rejects when the database write fails.",
+  "expected": [
+    {"path": "src/routes/orders.ts", "anchor": "saveOrder(req.body);",
+     "about": "Missing await: rejection escapes the try/catch and 201 is sent before saving", "min_severity": "warning"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "sec-01-java-sql-injection",
+  "category": "security",
+  "language": "Java",
+  "title": "Add user lookup by email",
+  "description": "Adds findByEmail to UserRepository for the profile page.",
+  "expected": [
+    {"path": "src/main/java/com/example/users/UserRepository.java",
+     "anchor": "WHERE email = '\" + email",
+     "alt_anchors": ["return jdbc.query(sql, new UserRowMapper());"],
+     "about": "SQL injection: email concatenated into the query", "min_severity": "warning"}
+  ]
+}

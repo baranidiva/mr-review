@@ -1,0 +1,11 @@
+{
+  "id": "logic-03-ts-impossible-condition",
+  "category": "logic",
+  "language": "TypeScript",
+  "title": "Add weekend surcharge",
+  "description": "Weekend bookings cost 10% more.",
+  "expected": [
+    {"path": "src/pricing/weekend.ts", "anchor": "day === 0 && day === 6",
+     "about": "Condition can never be true (&& instead of ||)", "min_severity": "warning"}
+  ]
+}
