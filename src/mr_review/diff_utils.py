@@ -12,6 +12,20 @@ from typing import Literal, NamedTuple
 
 from .models import Finding
 
+BINARY_EXTENSIONS = {
+    "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "tif", "tiff", "psd",
+    "pdf", "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "jar", "war", "ear",
+    "class", "so", "dll", "dylib", "exe", "bin", "o", "a", "pyc",
+    "woff", "woff2", "ttf", "otf", "eot", "mp3", "mp4", "mov", "avi", "wav", "ogg",
+}
+
+
+def looks_binary(path: str) -> bool:
+    """Guess from the extension whether a file without a diff is binary."""
+    name = path.rsplit("/", 1)[-1].lower()
+    return "." in name and name.rsplit(".", 1)[-1] in BINARY_EXTENSIONS
+
+
 HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -81,10 +95,13 @@ def annotate_patch(patch: str) -> str:
 
 
 def validate_finding(
-    finding: Finding, commentable: dict[int, tuple[int | None, int]], max_delta: int = 3
+    finding: Finding, commentable: dict[int, tuple[int | None, int]], max_delta: int = 0
 ) -> Finding | None:
-    """Return the finding (possibly remapped to a nearby commentable line), or
-    None if no diff line within max_delta exists — caller demotes it to the summary."""
+    """Return the finding if its line can carry an inline comment, else None (the
+    caller lists it in the summary as unplaced).
+
+    By default only the exact line is accepted: moving a comment to a nearby line
+    can attach it to the wrong code. max_delta > 0 allows a nearest-line remap."""
     if finding.line in commentable:
         return finding
     for distance in range(1, max_delta + 1):

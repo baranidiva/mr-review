@@ -1,0 +1,11 @@
+{
+  "id": "logic-01-python-pagination",
+  "category": "logic",
+  "language": "Python",
+  "title": "Add pagination helper",
+  "description": "Shared helper for list endpoints.",
+  "expected": [
+    {"path": "app/pagination.py", "anchor": "start = page * page_size",
+     "about": "Off-by-one: 1-based page skips the first page", "min_severity": "warning"}
+  ]
+}

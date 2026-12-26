@@ -8,7 +8,7 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.table import Table
 
-from .models import Finding, MRInfo, Severity
+from .models import MRInfo, ReviewStatus, Severity, Verdict
 from .review_engine import ReviewRun
 
 SEVERITY_STYLE = {
@@ -35,7 +35,12 @@ def show_banner(platform_name: str, project: str, mr: MRInfo) -> None:
 
 def show_findings(run: ReviewRun) -> None:
     if not run.findings:
-        console.print("[green]✔ No issues found.[/green]")
+        if run.status == ReviewStatus.complete and not run.unplaced:
+            console.print("[green]✔ No issues found.[/green]")
+        elif run.status == ReviewStatus.failed:
+            console.print("[bold red]✘ The review failed, so there are no results.[/bold red]")
+        else:
+            console.print("[yellow]No inline findings in the files that were reviewed.[/yellow]")
     else:
         table = Table(title=f"Findings ({len(run.findings)})", show_lines=False)
         table.add_column("Severity")
@@ -59,18 +64,56 @@ def show_findings(run: ReviewRun) -> None:
                 )
             )
 
-    if run.dropped:
+    if run.unplaced:
         console.print(
-            f"[dim]{len(run.dropped)} finding(s) referenced lines outside the diff and were "
-            "demoted to the summary.[/dim]"
+            f"[dim]{len(run.unplaced)} finding(s) referenced lines outside the diff; "
+            "they are listed in the summary instead of inline.[/dim]"
         )
-    if run.skipped_files:
+    if run.discarded:
         console.print(
-            f"[yellow]⚠ {len(run.skipped_files)} file(s) skipped (--max-files cap): "
-            + ", ".join(run.skipped_files[:5])
-            + ("..." if len(run.skipped_files) > 5 else "")
-            + "[/yellow]"
+            f"[dim]{len(run.discarded)} finding(s) named files that weren't in the review "
+            "and were discarded.[/dim]"
         )
+
+
+def show_status(run: ReviewRun, verdict: Verdict) -> None:
+    style = {
+        ReviewStatus.complete: "green",
+        ReviewStatus.incomplete: "yellow",
+        ReviewStatus.failed: "bold red",
+    }[run.status]
+    console.print(
+        f"[{style}]Coverage: {run.status.value}[/{style}] · advisory verdict: [bold]{verdict.value}[/bold]"
+    )
+    for label, paths in (
+        ("review failed", run.failed_files),
+        ("no diff available", run.missing_patch_files),
+        ("too large to send", run.oversized_files),
+        ("--max-files cap", run.skipped_files),
+    ):
+        if paths:
+            console.print(
+                f"[yellow]⚠ {len(paths)} file(s) not reviewed ({label}): "
+                + ", ".join(paths[:5])
+                + ("..." if len(paths) > 5 else "")
+                + "[/yellow]"
+            )
+
+
+def show_privacy_notice(project: str, file_count: int, is_private: bool | None, model: str) -> None:
+    visibility = "public" if is_private is False else "private or unknown-visibility"
+    console.print(
+        Panel(
+            f"mr-review will send the diffs (and full content of files up to 400 lines) of "
+            f"{file_count} file(s) from the {visibility} repository [bold]{project}[/bold] to "
+            f"Google Gemini ({model}). A dry run still sends code; it only skips posting.\n"
+            "On Gemini's free tier, Google's terms allow submitted content to be used to improve "
+            "its products. Don't review code you aren't allowed to share. Well-known secret "
+            "formats are masked first, but that is best effort.",
+            title="Privacy",
+            border_style="yellow",
+        )
+    )
 
 
 def _panel_group(items: list):

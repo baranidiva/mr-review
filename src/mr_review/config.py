@@ -1,16 +1,33 @@
-"""Settings loaded from .env / environment, with actionable error messages."""
+"""Settings loaded from .env / environment, with actionable error messages.
+
+Credentials are bound to hosts: GITHUB_TOKEN is only ever sent to GitHub's API,
+and GITLAB_TOKEN only to the one GitLab host it belongs to (GITLAB_URL, or
+gitlab.com when GITLAB_URL is unset). Any other GitLab host is rejected before
+a connection is made.
+"""
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
+
+PUBLIC_GITLAB_HOST = "gitlab.com"
 
 
 class ConfigError(Exception):
     """Raised when a required setting is missing; message tells the user how to fix it."""
+
+
+def normalize_host(netloc: str) -> str:
+    """Lower-case host, without the default HTTPS port."""
+    host = netloc.strip().lower()
+    if host.endswith(":443"):
+        host = host[: -len(":443")]
+    return host
 
 
 @dataclass
@@ -19,6 +36,31 @@ class Settings:
     github_token: str = ""
     gitlab_token: str = ""
     gitlab_url: str = ""
+
+    # ---------- GitLab host trust ----------
+
+    def gitlab_token_host(self) -> str:
+        """The only host GITLAB_TOKEN may be sent to."""
+        if not self.gitlab_url:
+            return PUBLIC_GITLAB_HOST
+        parts = urlsplit(self.gitlab_url)
+        if parts.scheme != "https" or not parts.netloc or "@" in parts.netloc:
+            raise ConfigError(
+                f"GITLAB_URL must be a plain https:// address, e.g. https://gitlab.mycompany.com "
+                f"(got {self.gitlab_url!r})."
+            )
+        return normalize_host(parts.netloc)
+
+    def trusted_gitlab_hosts(self) -> set[str]:
+        return {PUBLIC_GITLAB_HOST, self.gitlab_token_host()}
+
+    def gitlab_token_for(self, host: str) -> str | None:
+        """GITLAB_TOKEN if it belongs to this host, otherwise None (anonymous access)."""
+        if self.gitlab_token and normalize_host(host) == self.gitlab_token_host():
+            return self.gitlab_token
+        return None
+
+    # ---------- required values ----------
 
     def require_google_api_key(self) -> str:
         if not self.google_api_key:
@@ -38,11 +80,18 @@ class Settings:
         return self.github_token
 
     def require_gitlab_token(self, host: str) -> str:
+        host = normalize_host(host)
         if not self.gitlab_token:
             raise ConfigError(
                 f"GITLAB_TOKEN is not set. Create a personal access token at "
                 f"https://{host}/-/user_settings/personal_access_tokens with the 'api' scope, "
                 "then add it to .env."
+            )
+        token_host = self.gitlab_token_host()
+        if host != token_host:
+            raise ConfigError(
+                f"GITLAB_TOKEN belongs to {token_host}, so it won't be sent to {host}. "
+                f"Set GITLAB_URL=https://{host} (and that host's token) to post there."
             )
         return self.gitlab_token
 
