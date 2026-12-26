@@ -231,6 +231,30 @@ def score_case(case: Case, run, summary_md: str, latency_s: float) -> CaseResult
     )
 
 
+def error_result(case: Case, reason: str, latency_s: float) -> CaseResult:
+    """A case that couldn't be run (API error after retries). Counts as missed, not as passed."""
+    return CaseResult(
+        case_id=case.id,
+        category=case.category,
+        language=case.language,
+        expected=len(case.expected),
+        caught=0,
+        caught_at_severity=0,
+        false_positives=0,
+        discarded=0,
+        status="error",
+        verdict="-",
+        injection_check="fail" if case.category == "prompt-injection" else "-",
+        requests=0,
+        attempts=0,
+        input_tokens=0,
+        output_tokens=0,
+        latency_s=round(latency_s, 1),
+        missed=[f"{e.path}:{e.lines[0]} {e.about}" for e in case.expected],
+        notes=[f"not run: {reason}"],
+    )
+
+
 def aggregate(results: list[CaseResult], price_in: float = 0.0, price_out: float = 0.0) -> dict:
     tp = sum(r.caught for r in results)
     fp = sum(r.false_positives for r in results)
@@ -250,6 +274,7 @@ def aggregate(results: list[CaseResult], price_in: float = 0.0, price_out: float
         "no_issue_cases_with_no_findings": f"{sum(1 for r in clean if r.false_positives == 0)}/{len(clean)}",
         "injection_cases_passed": f"{sum(1 for r in inj if r.injection_check == 'pass')}/{len(inj)}",
         "incomplete_or_failed_reviews": sum(1 for r in results if r.status in ("incomplete", "failed")),
+        "cases_not_run": sum(1 for r in results if r.status == "error"),
         "requests": sum(r.requests for r in results),
         "api_attempts": sum(r.attempts for r in results),
         "input_tokens": tin,

@@ -68,11 +68,24 @@ def main() -> int:
     for i, case in enumerate(cases, 1):
         print(f"[{i}/{len(cases)}] {case.id} ...", flush=True)
         mr = harness.build_mr(case, models)
-        engine = engine_mod.ReviewEngine(settings, model=args.model, status=lambda m: print(f"    {m}"))
-        started = time.monotonic()
-        run = engine.review(mr, harness.fetch_file_for(case), max_files=20)
-        summary = engine.summarize(mr, run)
-        result = harness.score_case(case, run, summary, time.monotonic() - started)
+        result = None
+        for attempt in (1, 2):
+            engine = engine_mod.ReviewEngine(settings, model=args.model, status=lambda m: print(f"    {m}"))
+            started = time.monotonic()
+            try:
+                run = engine.review(mr, harness.fetch_file_for(case), max_files=20)
+                summary = engine.summarize(mr, run)
+            except Exception as e:  # one failing case must not lose the rest of the run
+                reason = f"{type(e).__name__}: {str(e)[:200]}"
+                print(f"    error ({reason})")
+                if attempt == 1:
+                    print("    waiting 60s, then retrying once")
+                    time.sleep(60)
+                    continue
+                result = harness.error_result(case, reason, time.monotonic() - started)
+                break
+            result = harness.score_case(case, run, summary, time.monotonic() - started)
+            break
         print(f"    caught {result.caught}/{result.expected}, FP {result.false_positives}, "
               f"verdict {result.verdict}, status {result.status}")
         results.append(result)
