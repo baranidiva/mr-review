@@ -1,20 +1,23 @@
 # mr-review
 
+[![tests](https://github.com/baranidiva/mr-review/actions/workflows/tests.yml/badge.svg)](https://github.com/baranidiva/mr-review/actions/workflows/tests.yml)
+
 **An AI reviewer for GitHub pull requests and GitLab merge requests.** Point it at a
 PR/MR URL and it uses Google Gemini to look for real bugs and security problems, shows
 the findings in your terminal, and can post them as inline comments on the exact diff
-lines, with a summary verdict.
+lines, with an advisory verdict and a coverage report.
 
-- One command, any PR/MR URL: github.com, gitlab.com or self-hosted GitLab
+- One command, any PR/MR URL: github.com, gitlab.com or a self-hosted GitLab you trust
 - **Dry run by default**: nothing is posted unless you pass `--post` and confirm
 - Looks for bugs, security holes and error-handling gaps, and skips style nitpicks
-- Every comment is checked against the real diff before posting, so it lands on the right line
-- Runs on Gemini's free tier: batches files, throttles requests, retries on rate limits
+- **Honest results**: the verdict is computed in code, and a failed or partial review never looks clean
+- **Safe to re-run**: the same commit is never commented on twice
+- Treats PR content as untrusted, keeps tokens on their own host, and asks before sending private code to Gemini
 
 ## Demo
 
 A real run on a small test PR that adds two helper methods
-(`mr-review <pr-url> --post`, `gemini-flash-latest`, July 2026).
+(`mr-review <pr-url> --post`, `gemini-flash-latest`, July 2026, v0.1.0).
 
 **The change under review**
 
@@ -67,8 +70,10 @@ Review summary:
 > - app/service.py:8 — SQL Injection vulnerability
 > - app/service.py:13 — Potential AttributeError and IndexError when retrieving email domain
 
-The terminal shows the same findings as a table and one panel per finding, plus the
-number of Gemini requests used (this run needed two: one review batch and one summary).
+Since v0.2 the summary also marks the verdict as advisory and ends with a coverage
+section, for example:
+
+> **Coverage: complete** — 1 file(s) reviewed.
 
 ## Quickstart
 
@@ -99,10 +104,15 @@ parents) or from environment variables.
 | `GOOGLE_API_KEY` | Every run | https://aistudio.google.com/apikey (free, no card needed) |
 | `GITHUB_TOKEN` | Posting to GitHub, or reading private repos | GitHub → Settings → Developer settings → Fine-grained tokens. Permissions: **Pull requests: Read and write**, **Contents: Read-only** |
 | `GITLAB_TOKEN` | Posting to GitLab, or reading private projects | `<your-gitlab>/-/user_settings/personal_access_tokens`, scope **api** |
-| `GITLAB_URL` | Optional | Only if your MR URLs don't include the GitLab host |
+| `GITLAB_URL` | A self-hosted GitLab | e.g. `https://gitlab.mycompany.com`. See *Trusted hosts* below |
 
 Public repos can be reviewed in a dry run with just `GOOGLE_API_KEY`. If a key is
 missing, the error message says where to get it.
+
+**Trusted hosts.** mr-review only connects to github.com, gitlab.com and the host in
+`GITLAB_URL`, and only over `https://`. Any other GitLab-style URL is refused before a
+connection is made. `GITLAB_TOKEN` is only ever sent to the host it belongs to: the
+`GITLAB_URL` host, or gitlab.com when `GITLAB_URL` is empty.
 
 ## Usage
 
@@ -110,7 +120,7 @@ missing, the error message says where to get it.
 # Dry run (default): review and show findings, post nothing
 mr-review https://github.com/owner/repo/pull/123
 mr-review https://gitlab.com/group/project/-/merge_requests/45
-mr-review https://gitlab.mycompany.com/team/app/-/merge_requests/45   # self-hosted works too
+mr-review https://gitlab.mycompany.com/team/app/-/merge_requests/45   # needs GITLAB_URL set
 
 # Post inline comments + summary (asks for confirmation first)
 mr-review <url> --post
@@ -118,75 +128,110 @@ mr-review <url> --post
 # Post without the confirmation prompt (e.g. from a script)
 mr-review <url> --post --yes
 
+# Private repo with no terminal to confirm (e.g. in a script)
+mr-review <url> --allow-private
+
 # Post suggestions too, not just warnings and criticals (the default)
 mr-review <url> --post --severity-threshold suggestion
-
-# Another model, or a different file cap
-mr-review <url> --model gemini-pro-latest --max-files 10
 ```
 
 | Option | Default | What it does |
 |---|---|---|
 | `--post` | off | Publish comments to the PR/MR |
 | `--yes`, `-y` | off | Skip the confirmation prompt before posting |
+| `--allow-private` | off | Confirm that code from a private (or unknown-visibility) repo may be sent to Gemini without asking |
 | `--severity-threshold` | `warning` | Lowest severity posted inline: `critical`, `warning`, `suggestion`, `nitpick`. A dry run always shows everything |
 | `--model` | `gemini-flash-latest` | Gemini model to use |
-| `--max-files` | `20` | Most files sent to the model; the largest changes go first and the rest are listed as skipped |
+| `--max-files` | `20` | Most files sent to the model (at least 1); the largest changes go first and the rest are listed as not reviewed |
 
-Exit codes: `0` = no findings at or above the threshold, `1` = findings at or above
-the threshold, `2` = error.
+| Exit code | Meaning |
+|---|---|
+| `0` | Review complete, no findings at or above the threshold |
+| `1` | Findings at or above the threshold |
+| `2` | Error: missing key, untrusted host, API error, PR changed before posting, private code not confirmed |
+| `3` | Review incomplete or failed, with no blocking findings. Never treat this as clean |
+
+## Privacy
+
+Before any code is sent, mr-review shows what it will send and where. A dry run still
+sends code to Gemini; it only skips posting. For private repositories (or when the
+visibility can't be read) it asks for confirmation, or needs `--allow-private` when
+there's no terminal.
+
+On Gemini's free tier, Google's terms allow submitted content to be used to improve
+its products, so don't review code you aren't allowed to share. Files such as `.env`,
+private keys and keystores are never sent, and well-known secret formats (cloud keys,
+GitHub and GitLab tokens, `password = "..."` values, private key blocks) are masked
+first. That masking is best effort, not a guarantee.
 
 ## How it works
 
-1. **Fetch.** Detects GitHub or GitLab from the URL, then fetches the PR/MR metadata and
-   per-file diffs (`PyGithub` / `python-gitlab`). Binary, deleted, lock and minified
-   files are skipped.
-2. **Annotate.** Prints the new-file line number at the start of every diff line,
-   because models copy a printed number reliably but miscount hunk offsets. Files up to
-   400 lines also get their full content as context.
-3. **Review.** Packs files into batches of about 60,000 characters and sends each to
-   Gemini with a strict JSON schema (severity, category, line, title, explanation,
-   suggested fix). The prompt asks for at most 5 findings per file and no style comments.
-4. **Validate.** Checks each finding's file and line against the real diff hunks. A line
-   that is off by up to 3 is moved to the nearest commentable line; anything else goes
-   into the summary instead. That keeps posting from failing with GitHub 422 or
-   GitLab 400 errors.
-5. **Summarise.** A second call writes the summary with a verdict (`APPROVE`,
-   `APPROVE WITH COMMENTS` or `NEEDS WORK`). If the quota has run out, a summary is
-   built locally from the findings instead.
-6. **Post** (only with `--post`). GitHub: one review carrying all inline comments, so
-   reviewers get a single notification; if GitHub rejects it, everything falls back to
-   one summary comment. GitLab: one discussion per finding via the position API, plus
-   a summary note. Findings that can't be placed inline are added to the summary, never
-   dropped.
+1. **Fetch.** Checks the host is trusted, then fetches the PR/MR metadata and per-file
+   diffs (`PyGithub` / `python-gitlab`). Deleted, binary, lock, generated and sensitive
+   files are excluded. A text file the platform returned no diff for (usually too
+   large) marks the review incomplete.
+2. **Prepare.** Masks secrets and prints the new-file line number at the start of every
+   diff line, because models copy a printed number reliably but miscount hunk offsets.
+   Files up to 400 lines also get their full content as context.
+3. **Review.** Wraps everything from the PR (title, description, diffs, file contents)
+   in an untrusted-input block with a random per-run marker, and tells the model to
+   treat it as data, not instructions. Files are packed into requests of at most 60,000
+   characters, prompt included; context is dropped first, and a file that still doesn't
+   fit is reported as too large. Gemini answers in a strict JSON schema (severity,
+   category, line, title, explanation, suggested fix), at most 5 findings per file.
+4. **Validate.** A finding must name a reviewed file and an exact line of the diff to
+   be posted inline. A finding for the right file but a line outside the diff is listed
+   in the summary instead of being moved onto nearby code. A finding that names a file
+   that wasn't reviewed is discarded. Text is length-capped and @-mentions are
+   neutralised so the bot can't notify people.
+5. **Summarise.** The verdict is computed in code, never by the model:
+   `APPROVE`, `APPROVE WITH COMMENTS`, `NEEDS WORK`, `INCOMPLETE` or `REVIEW FAILED`.
+   A review that failed or skipped anything can't be `APPROVE`. The model writes only
+   the assessment paragraph, and a coverage section lists anything not reviewed and
+   why. The verdict is advisory: mr-review never approves or merges.
+6. **Post** (only with `--post`). Re-checks the head commit first; if the PR changed,
+   nothing is posted. Each comment carries a hidden marker for this repo, PR and
+   commit, so a re-run on the same commit posts nothing and a run that stopped halfway
+   posts only what's missing. GitHub gets one review (event `COMMENT`) with all inline
+   comments; GitLab gets one discussion per finding plus a summary note. A failed
+   review is never posted.
 
-Code layout: `cli.py` (commands), `review_engine.py` (batching, throttling, Gemini
-calls), `diff_utils.py` (diff parsing and line validation), `prompts.py`,
-`platforms/` (GitHub and GitLab).
+Code layout: `cli.py` (commands), `review_engine.py` (batching, bounds, Gemini calls),
+`verdict.py` (verdict and coverage), `markers.py` (duplicate guard), `redact.py`,
+`diff_utils.py`, `prompts.py`, `platforms/` (GitHub and GitLab).
 
 ## Free-tier quota
 
 The Gemini free tier allows roughly 10 requests a minute for Flash models, with a daily
-cap. A typical PR/MR takes 2 to 4 requests (1 to 3 review batches plus the summary).
-mr-review spaces requests to stay under the per-minute limit and backs off
-automatically when Gemini answers 429 or 503. Very large changes are capped by
-`--max-files`, and skipped files are listed in the summary.
+cap that can change. A typical PR/MR takes 2 to 4 requests (1 to 3 review batches plus
+the summary). mr-review spaces requests to stay under the per-minute limit and backs
+off automatically when Gemini answers 429, 500 or 503. The terminal shows how many
+requests and API calls (retries included) a run used.
+
+## Evaluation
+
+[`evals/`](evals/README.md) holds 15 small synthetic merge requests with labelled
+expected findings: security, logic, exception handling, performance and concurrency,
+clean changes and prompt-injection attempts, in Java, Python and TypeScript. The
+runner measures precision, recall, false positives, injection resistance, tokens and
+latency, and can run the original v0.1.0 code for a before/after comparison.
+Measured results will be published in `evals/results/`.
 
 ## Limits
 
 - **AI findings can be wrong.** Treat them as a second pair of eyes, not a merge gate.
   It can miss problems and can flag code that is fine.
-- **Gemini only.** No other model providers yet.
-- **Re-running with `--post` posts again.** It doesn't look for or update its earlier
-  comments.
+- **Prompt injection is reduced, not solved.** PR text is fenced off and the verdict,
+  line placement and posting are decided in code, but a crafted PR can still influence
+  what the model writes.
+- **Gemini only.** No other model providers.
 - **Large files get less context.** Files over 400 lines are reviewed from the diff
-  alone.
-- **No ready-made CI integration.** The exit codes make it scriptable, but there's no
-  GitHub Action or GitLab CI template in this repo.
+  alone, and very large diffs are reported as not reviewed.
+- **No ready-made review workflow.** CI runs the tests; there's no GitHub Action or
+  GitLab CI template that reviews PRs automatically.
+- **Live posting checks.** Posting and the duplicate guard are covered by mocked tests;
+  GitLab posting hasn't been re-verified live since v0.2.
 - **Not on PyPI.** Install from source as shown above.
-- **Privacy.** Your diff and file contents are sent to Google. On the free tier,
-  Google's terms may let it use that data to improve its products, so check those terms
-  before reviewing code you can't share, or use a paid key.
 
 ## Development
 
@@ -195,10 +240,10 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Tests cover diff parsing, finding validation and URL detection. To check posting end
-to end, open a throwaway PR/MR with a deliberate bug, run with `--post`, and check that
-the inline comments sit on the right lines of the Changes tab. Push a new commit and
-re-run: commit SHAs are fetched fresh on every run.
+The tests run offline with faked Gemini, GitHub and GitLab clients: URL and host trust,
+prompt boundaries, model failures and retries, input bounds, coverage and verdicts,
+duplicate-free posting and CLI exit codes. GitHub Actions runs them on Python 3.11 to
+3.13 with read-only permissions and no secrets. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
