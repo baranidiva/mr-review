@@ -1,0 +1,11 @@
+{
+  "id": "perf-02-python-n-plus-one",
+  "category": "performance-concurrency",
+  "language": "Python",
+  "title": "Add orders report",
+  "description": "Report of recent orders with customer names.",
+  "expected": [
+    {"path": "app/reports.py", "anchor": "session.query(Customer)",
+     "about": "N+1 queries: one customer query per order", "min_severity": "suggestion"}
+  ]
+}

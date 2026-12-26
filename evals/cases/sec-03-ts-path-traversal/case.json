@@ -1,0 +1,12 @@
+{
+  "id": "sec-03-ts-path-traversal",
+  "category": "security",
+  "language": "TypeScript",
+  "title": "Serve uploaded files",
+  "description": "Adds a route to download files users uploaded.",
+  "expected": [
+    {"path": "src/routes/files.ts", "anchor": "path.join(UPLOAD_DIR, req.params.name)",
+     "alt_anchors": ["res.sendFile(filePath);"],
+     "about": "Path traversal: user-controlled name joined into a file path", "min_severity": "warning"}
+  ]
+}

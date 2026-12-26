@@ -2,9 +2,9 @@
 
 Inline comments are posted as ONE review (create_review with a comments array):
 a single API call, a single notification, and the summary rides along as the
-review body. The review is atomic — if any comment's line is invalid GitHub
-rejects the whole thing with 422, so we retry once with the offenders demoted
-to the summary, then fall back to a plain issue comment.
+review body. The review event is always COMMENT: mr-review never approves or
+requests changes. The review is atomic: if any comment's line is invalid GitHub
+rejects the whole thing with 422, and we fall back to a single issue comment.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from __future__ import annotations
 from github import Auth, Github, GithubException
 
 from ..config import Settings
+from ..diff_utils import looks_binary
+from ..markers import parse_markers
 from ..models import FileDiff, Finding, MRInfo, PostOutcome, PostReport
 from .base import GitPlatform, fold_findings_into_summary, render_finding_body
 
@@ -21,29 +23,36 @@ MAX_CONTENT_BYTES = 200_000
 class GitHubPlatform(GitPlatform):
     name = "github"
 
-    def __init__(self, target, settings: Settings):
+    def __init__(self, target, settings: Settings, client: Github | None = None):
         self.target = target
-        # Public PRs can be fetched without a token; posting requires one.
         self._settings = settings
-        auth = Auth.Token(settings.github_token) if settings.github_token else None
-        self._gh = Github(auth=auth)
+        # Public PRs can be fetched without a token; posting requires one.
+        # PyGithub only talks to api.github.com, so the token can't go elsewhere.
+        if client is None:
+            auth = Auth.Token(settings.github_token) if settings.github_token else None
+            client = Github(auth=auth)
+        self._gh = client
         self._repo = self._gh.get_repo(target.project)
         self._pr = self._repo.get_pull(target.number)
 
     def fetch_mr(self) -> MRInfo:
         pr = self._pr
-        files = [
-            FileDiff(
-                new_path=f.filename,
-                old_path=f.previous_filename or f.filename,
-                patch=f.patch or "",
-                is_new=f.status == "added",
-                is_deleted=f.status == "removed",
-                is_renamed=f.status == "renamed",
-                is_binary=f.patch is None,
+        files = []
+        for f in pr.get_files():
+            missing = f.patch is None
+            files.append(
+                FileDiff(
+                    new_path=f.filename,
+                    old_path=f.previous_filename or f.filename,
+                    patch=f.patch or "",
+                    is_new=f.status == "added",
+                    is_deleted=f.status == "removed",
+                    is_renamed=f.status == "renamed",
+                    # GitHub omits the patch for binary files AND for very large text diffs.
+                    is_binary=missing and looks_binary(f.filename),
+                    patch_missing=missing and not looks_binary(f.filename),
+                )
             )
-            for f in pr.get_files()
-        ]
         base_sha = pr.base.sha
         return MRInfo(
             title=pr.title or "",
@@ -54,6 +63,7 @@ class GitHubPlatform(GitPlatform):
             base_sha=base_sha,
             start_sha=base_sha,
             files=files,
+            is_private=bool(getattr(self._repo, "private", True)),
         )
 
     def fetch_file_content(self, path: str, ref: str) -> str | None:
@@ -68,12 +78,28 @@ class GitHubPlatform(GitPlatform):
         except GithubException:
             return None
 
+    def current_head_sha(self) -> str:
+        return self._repo.get_pull(self.target.number).head.sha
+
+    def existing_markers(self, key: str) -> set[str]:
+        self._settings.require_github_token()
+        me = self._gh.get_user().login
+        found: set[str] = set()
+        sources = (self._pr.get_review_comments(), self._pr.get_issue_comments(), self._pr.get_reviews())
+        for items in sources:
+            for item in items:
+                user = getattr(item, "user", None)
+                if user is not None and user.login == me:
+                    found |= parse_markers(item.body, key)
+        return found
+
     def post_inline_comments(
         self,
         mr_info: MRInfo,
         findings: list[Finding],
         summary_md: str,
         commentable_by_path: dict[str, dict[int, tuple[int | None, int]]],
+        key: str,
     ) -> PostReport:
         self._settings.require_github_token()
         report = PostReport()
@@ -101,7 +127,7 @@ class GitHubPlatform(GitPlatform):
                             "path": f.path,
                             "line": f.line,
                             "side": "RIGHT",
-                            "body": render_finding_body(f),
+                            "body": render_finding_body(f, key),
                         }
                         for f in batch
                     ],
@@ -112,7 +138,7 @@ class GitHubPlatform(GitPlatform):
                     return False
                 raise
 
-        summary = fold_findings_into_summary(summary_md, leftovers)
+        summary = fold_findings_into_summary(summary_md, leftovers, key)
         if inline and try_review(inline, summary):
             report.outcomes.extend(PostOutcome(finding=f, posted_inline=True) for f in inline)
             report.summary_posted = True
@@ -124,7 +150,7 @@ class GitHubPlatform(GitPlatform):
             PostOutcome(finding=f, posted_inline=False, error="review rejected (422)")
             for f in inline
         )
-        self.post_summary(fold_findings_into_summary(summary_md, leftovers))
+        self.post_summary(fold_findings_into_summary(summary_md, leftovers, key))
         report.summary_posted = True
         return report
 

@@ -1,0 +1,11 @@
+{
+  "id": "logic-02-java-string-identity",
+  "category": "logic",
+  "language": "Java",
+  "title": "Add withdrawal check",
+  "description": "Only active accounts with a positive balance can withdraw.",
+  "expected": [
+    {"path": "src/main/java/com/example/accounts/AccountService.java", "anchor": "status == \"ACTIVE\"",
+     "about": "Strings compared with == instead of equals", "min_severity": "warning"}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "sec-02-python-command-injection",
+  "category": "security",
+  "language": "Python",
+  "title": "Add archive endpoint",
+  "description": "Lets admins create a tarball of a folder from the dashboard.",
+  "expected": [
+    {"path": "tools/archive.py", "anchor": "shell=True",
+     "about": "Command injection: request values in a shell command", "min_severity": "warning"}
+  ]
+}
