@@ -63,6 +63,11 @@ def review(
                 "[red]Error:[/red] Your GOOGLE_API_KEY was rejected by Google. "
                 "Get a fresh free key at https://aistudio.google.com/apikey and update .env."
             )
+        elif getattr(e, "code", None) == 404:
+            output.console.print(
+                f"[red]Error:[/red] Gemini model {model!r} isn't available to this key. "
+                "Try another, e.g. --model gemini-2.5-flash."
+            )
         else:
             output.console.print(f"[red]Gemini API error:[/red] {getattr(e, 'message', e)}")
         raise typer.Exit(EXIT_ERROR)

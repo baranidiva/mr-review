@@ -39,6 +39,10 @@
 - Findings on the same line are collapsed to one comment.
 
 ### Reliability
+- Pin the Gemini API to `v1beta`. google-genai 3.x switched its default to `v1`,
+  where the default `gemini-flash-latest` alias returns 404, so fresh installs
+  failed on every request. A 404 (unknown model) now stops the run with a clear
+  message instead of being reported as a failed review.
 - Findings must name a reviewed file exactly (or one unambiguous path suffix) and an
   exact diff line. Near misses are listed in the summary instead of being moved onto
   possibly unrelated code (previously remapped up to ±3 lines).
