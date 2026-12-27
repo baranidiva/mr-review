@@ -135,3 +135,17 @@ def test_missing_google_key_exits_2(monkeypatch):
     monkeypatch.setattr(cli, "load_settings", lambda: make_settings(google_api_key=""))
     result = runner.invoke(cli.app, [URL])
     assert result.exit_code == 2 and "GOOGLE_API_KEY" in result.output
+
+
+def test_unknown_model_exits_2_with_hint(monkeypatch):
+    from helpers import api_error
+
+    platform = FakePlatform(make_mr())
+    client = FakeClient([api_error(404, "models/nope is not found")])
+    monkeypatch.setattr(cli, "load_settings", make_settings)
+    monkeypatch.setattr(cli, "create_platform", lambda url, s: platform)
+    monkeypatch.setattr(
+        cli, "ReviewEngine", lambda s, model, status: ReviewEngine(s, model=model, client=client, sleep=lambda x: None)
+    )
+    result = runner.invoke(cli.app, [URL, "--model", "nope"])
+    assert result.exit_code == 2 and "isn't available" in result.output

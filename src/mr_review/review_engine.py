@@ -56,7 +56,11 @@ MAX_FULL_CONTENT_LINES = 400   # fetch full file as context only below this
 MAX_DESCRIPTION_CHARS = 4_000
 MAX_FINDINGS_PER_FILE = 5
 MAX_ATTEMPTS = 5
-FATAL_API_CODES = {400, 401, 403}  # bad key / permission: retrying other batches won't help
+# Bad key, no permission or unknown model: retrying other batches won't help.
+FATAL_API_CODES = {400, 401, 403, 404}
+# google-genai 3.x defaults to the v1 API, where "-latest" aliases such as
+# gemini-flash-latest return 404. Pin the API version the tool was built for.
+GEMINI_API_VERSION = "v1beta"
 
 
 def _matches(path: str, globs: list[str]) -> bool:
@@ -145,7 +149,10 @@ class ReviewEngine:
         client=None,
         sleep: Callable[[float], None] = time.sleep,
     ):
-        self._client = client or genai.Client(api_key=settings.require_google_api_key())
+        self._client = client or genai.Client(
+            api_key=settings.require_google_api_key(),
+            http_options=genai_types.HttpOptions(api_version=GEMINI_API_VERSION),
+        )
         self.model = model
         self._status = status
         self._sleep = sleep

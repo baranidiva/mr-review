@@ -236,3 +236,15 @@ def test_summary_falls_back_locally_when_quota_gone(settings):
     run = engine.review(mr, no_fetch, max_files=20)
     md = engine.summarize(mr, run)
     assert "Automated review findings" in md and "Verdict: NEEDS WORK" in md
+
+
+def test_real_client_uses_v1beta_api(settings):
+    # google-genai 3.x defaults to v1, where the -latest model aliases return 404.
+    engine = ReviewEngine(settings)
+    assert engine._client._api_client._http_options.api_version == "v1beta"
+
+
+def test_unknown_model_404_is_raised_not_hidden(settings):
+    engine, _ = engine_for(settings, [api_error(404, "models/x is not found")])
+    with pytest.raises(Exception, match="404"):
+        engine.review(make_mr(), no_fetch, max_files=20)
