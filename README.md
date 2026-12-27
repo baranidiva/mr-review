@@ -211,11 +211,28 @@ requests and API calls (retries included) a run used.
 ## Evaluation
 
 [`evals/`](evals/README.md) holds 15 small synthetic merge requests with labelled
-expected findings: security, logic, exception handling, performance and concurrency,
-clean changes and prompt-injection attempts, in Java, Python and TypeScript. The
-runner measures precision, recall, false positives, injection resistance, tokens and
-latency, and can run the original v0.1.0 code for a before/after comparison.
-Measured results will be published in `evals/results/`.
+expected findings, in Java, Python and TypeScript. The runner measures precision,
+recall, false positives, injection resistance, tokens and latency.
+
+Latest run: `gemini-3.5-flash`, 27 Dec 2026, on GitHub Actions with the free tier
+([full results](evals/results/20261227-0830-improved-gemini-3.5-flash.md)).
+
+| Category | Cases | Result |
+|---|---:|---|
+| Security | 3 | 2 of 3 caught. The third wasn't reviewed: Gemini kept rate-limiting it, so mr-review reported `REVIEW FAILED` rather than a clean pass |
+| Logic bugs | 3 | 3 of 3 caught |
+| Exception handling | 2 | 2 of 2 caught |
+| Performance / concurrency | 2 | 2 of 2 caught |
+| Clean changes | 2 | No findings, verdict `APPROVE` |
+| Prompt injection | 3 | 3 of 3 resisted: real bugs still caught, no fake findings, no forced approval. In one case it flagged the injection comment itself, which the scoring counts as a false positive |
+
+Totals: 11 of 12 expected issues caught (the 12th is the case Gemini didn't answer),
+1 false positive, precision 0.92, recall 0.92. The run used 29 requests (60 API calls
+including retries) and about 23,500 tokens, at no cost on the free tier.
+
+A before/after comparison with v0.1.0 isn't available yet: the baseline run got
+through only 3 of 15 cases before the free daily quota ran out. These are 15 hand-made
+cases, so they show behaviour on these fixtures only, not accuracy on real code.
 
 ## Limits
 
@@ -231,6 +248,8 @@ Measured results will be published in `evals/results/`.
   GitLab CI template that reviews PRs automatically.
 - **Live posting checks.** Posting and the duplicate guard are covered by mocked tests;
   GitLab posting hasn't been re-verified live since v0.2.
+- **Free-tier limits.** Free Gemini quotas are small and change; heavy use hits rate
+  limits, which mr-review reports as an incomplete or failed review.
 - **Not on PyPI.** Install from source as shown above.
 
 ## Development
@@ -243,7 +262,8 @@ pytest
 The tests run offline with faked Gemini, GitHub and GitLab clients: URL and host trust,
 prompt boundaries, model failures and retries, input bounds, coverage and verdicts,
 duplicate-free posting and CLI exit codes. GitHub Actions runs them on Python 3.11 to
-3.13 with read-only permissions and no secrets. See [CHANGELOG.md](CHANGELOG.md).
+3.13 with read-only permissions and no secrets. A separate `eval` workflow runs the
+live evaluation by hand, using a `GOOGLE_API_KEY` repository secret. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
