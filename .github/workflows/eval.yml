@@ -1,0 +1,97 @@
+name: eval
+
+# Live 15-case eval against Gemini. Runs on pushes to the eval-run branch or by hand.
+# Uses the GOOGLE_API_KEY Actions secret; GitHub masks it in logs and nothing here prints it.
+# GOOGLE_GENAI_API_VERSION=beta: google-genai 3.x defaults to the v1 API, where the
+# "-latest" model aliases that mr-review v0.1/v0.2 use return 404.
+on:
+  push:
+    branches: [eval-run]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Check the key secret is set
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          if [ -z "$GOOGLE_API_KEY" ]; then echo "::error::GOOGLE_API_KEY secret is not set"; exit 1; fi
+          echo "key secret present"
+      - name: Offline fixture check
+        run: python evals/run_eval.py --offline
+      - name: Pick a Gemini model the key can use
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_GENAI_API_VERSION: beta
+        run: |
+          python - <<'PY'
+          import os
+          from google import genai
+          client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
+          names = []
+          for m in client.models.list():
+              actions = getattr(m, "supported_actions", None) or []
+              if "generateContent" in actions:
+                  names.append(m.name.removeprefix("models/"))
+          flash = sorted(n for n in names if "flash" in n)
+          print("flash models available:", ", ".join(flash))
+          preferred = ["gemini-3.5-flash", "gemini-flash-latest"]  # 2.5-flash is closed to new keys
+          pick = next((p for p in preferred if p in names), None)
+          if pick is None:
+              stable = [n for n in flash if "preview" not in n and "exp" not in n and "lite" not in n]
+              pick = (stable or flash or [None])[0]
+          if pick is None:
+              raise SystemExit("No Gemini flash model available to this key")
+          print("using model:", pick)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"Flash models available: {', '.join(flash)}\n\nUsing model: {pick}\n\n")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"EVAL_MODEL={pick}\n")
+          PY
+      - name: Eval, improved (this branch)
+        timeout-minutes: 18
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_GENAI_API_VERSION: beta
+        run: python evals/run_eval.py --label improved --model "$EVAL_MODEL"
+      - name: Eval, baseline (v0.1.0, ea38ee7)
+        if: always()
+        timeout-minutes: 18
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_GENAI_API_VERSION: beta
+        run: |
+          git worktree add ../mr-review-baseline ea38ee7
+          python evals/run_eval.py --label baseline --src ../mr-review-baseline/src --model "$EVAL_MODEL"
+      - name: Show results
+        if: always()
+        run: |
+          for f in evals/results/*.md; do [ -f "$f" ] && cat "$f" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          for f in evals/results/*.json; do [ -f "$f" ] && echo "== $f" && cat "$f"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results/
+          if-no-files-found: warn

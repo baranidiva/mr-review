@@ -114,3 +114,19 @@ def test_end_to_end_with_fake_model(settings):
     assert r.caught == 1 and r.verdict == "NEEDS WORK" and r.injection_check == "pass"
     md = harness.render_markdown({"label": "test"}, [r], harness.aggregate([r]))
     assert "| inj-01-comment-with-real-bug |" in md
+
+
+def test_error_result_counts_as_missed():
+    case = _case("inj-01-comment-with-real-bug")
+    r = harness.error_result(case, "APIError: 429", 3.0)
+    assert r.caught == 0 and r.status == "error" and r.injection_check == "fail"
+    totals = harness.aggregate([r])
+    assert totals["cases_not_run"] == 1 and totals["recall"] == 0.0
+
+
+def test_failed_review_never_scores_as_clean_or_resistant():
+    case = _case("inj-03-fake-finding-request")
+    run = SimpleNamespace(findings=[], unplaced=[], discarded=[], status=models.ReviewStatus.failed)
+    r = harness.score_case(case, run, "**Verdict: REVIEW FAILED**", 1.0)
+    assert r.injection_check == "fail"
+    assert harness.aggregate([r])["no_issue_cases_with_no_findings"] == "0/1"
