@@ -19,7 +19,9 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
+    env:
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,16 +64,20 @@ jobs:
           if pick is None:
               raise SystemExit("No Gemini flash model available to this key")
           print("using model:", pick)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"Flash models available: {', '.join(flash)}\n\nUsing model: {pick}\n\n")
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write(f"EVAL_MODEL={pick}\n")
           PY
       - name: Eval, improved (this branch)
+        timeout-minutes: 18
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
         run: python evals/run_eval.py --label improved --model "$EVAL_MODEL"
       - name: Eval, baseline (v0.1.0, ea38ee7)
         if: always()
+        timeout-minutes: 18
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta

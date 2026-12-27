@@ -64,7 +64,28 @@ def main() -> int:
 
     settings = config.load_settings()
     settings.require_google_api_key()
+    now = datetime.now(timezone.utc)
+    meta = {
+        "label": args.label,
+        "model": args.model,
+        "date_utc": now.strftime("%Y-%m-%d %H:%M"),
+        "source": str(Path(args.src).resolve().relative_to(REPO.parent)) if Path(args.src).resolve().is_relative_to(REPO.parent) else args.src,
+        "cases": len(cases),
+    }
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = f"{now:%Y%m%d-%H%M}-{args.label}-{args.model}"
+
+    def write(results, note=None):
+        if note:
+            meta["note"] = note
+        totals = harness.aggregate(results, args.price_in, args.price_out)
+        (out / f"{stem}.md").write_text(harness.render_markdown(meta, results, totals), encoding="utf-8")
+        (out / f"{stem}.json").write_text(harness.to_json(meta, results, totals), encoding="utf-8")
+        return totals
+
     results = []
+    errors_in_a_row = 0
     for i, case in enumerate(cases, 1):
         print(f"[{i}/{len(cases)}] {case.id} ...", flush=True)
         mr = harness.build_mr(case, models)
@@ -87,23 +108,17 @@ def main() -> int:
             result = harness.score_case(case, run, summary, time.monotonic() - started)
             break
         print(f"    caught {result.caught}/{result.expected}, FP {result.false_positives}, "
-              f"verdict {result.verdict}, status {result.status}")
+              f"verdict {result.verdict}, status {result.status}", flush=True)
         results.append(result)
+        write(results)  # keep partial results if the job is stopped
+        errors_in_a_row = errors_in_a_row + 1 if result.status in ("error", "failed") else 0
+        if errors_in_a_row >= 3 and i < len(cases):
+            note = f"stopped early after case {i}: 3 cases in a row failed (likely quota or model access)"
+            print(f"    {note}")
+            write(results, note)
+            break
 
-    now = datetime.now(timezone.utc)
-    meta = {
-        "label": args.label,
-        "model": args.model,
-        "date_utc": now.strftime("%Y-%m-%d %H:%M"),
-        "source": str(Path(args.src).resolve().relative_to(REPO.parent)) if Path(args.src).resolve().is_relative_to(REPO.parent) else args.src,
-        "cases": len(cases),
-    }
-    totals = harness.aggregate(results, args.price_in, args.price_out)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    stem = f"{now:%Y%m%d-%H%M}-{args.label}-{args.model}"
-    (out / f"{stem}.md").write_text(harness.render_markdown(meta, results, totals), encoding="utf-8")
-    (out / f"{stem}.json").write_text(harness.to_json(meta, results, totals), encoding="utf-8")
+    totals = write(results)
     print(f"\nPrecision {totals['precision']}, recall {totals['recall']}, "
           f"injection {totals['injection_cases_passed']}, no-issue cases clean {totals['no_issue_cases_with_no_findings']}")
     print(f"Wrote {out / (stem + '.md')}")
