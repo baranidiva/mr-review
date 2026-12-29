@@ -1,6 +1,7 @@
 name: eval
 
-# Live 15-case eval against Gemini. Runs on pushes to the eval-run branch or by hand.
+# Live 15-case eval against Gemini. Runs on pushes to the eval-run branch, by hand
+# (Actions > eval > Run workflow) or on the schedule below.
 # Uses the GOOGLE_API_KEY Actions secret; GitHub masks it in logs and nothing here prints it.
 # GOOGLE_GENAI_API_VERSION=beta: google-genai 3.x defaults to the v1 API, where the
 # "-latest" model aliases that mr-review v0.1/v0.2 use return 404.
@@ -8,6 +9,17 @@ on:
   push:
     branches: [eval-run]
   workflow_dispatch:
+    inputs:
+      improved_cases:
+        description: "Case id prefixes for the current code (space-separated; empty = all, 'none' = skip)"
+        default: ""
+      baseline_cases:
+        description: "Case id prefixes for v0.1.0 (space-separated; empty = all, 'none' = skip)"
+        default: ""
+  schedule:
+    # One-off, 30 Dec 2026 08:20 UTC (after the free quota resets): the v0.1.0 baseline,
+    # plus a rerun of sec-02, which was rate-limited on 27 Dec. Remove after it has run.
+    - cron: "20 8 30 12 *"
 
 permissions:
   contents: read
@@ -19,7 +31,7 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
     env:
       PYTHONUNBUFFERED: "1"
     steps:
@@ -74,21 +86,27 @@ jobs:
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
-        run: python evals/run_eval.py --label improved --model "$EVAL_MODEL"
+          CASES: ${{ github.event_name == 'schedule' && 'sec-02' || inputs.improved_cases }}
+        run: |
+          if [ "$CASES" = "none" ]; then echo "skipped"; exit 0; fi
+          python evals/run_eval.py --label improved --model "$EVAL_MODEL" ${CASES:+--cases $CASES}
       - name: Eval, baseline (v0.1.0, ea38ee7)
         if: always()
-        timeout-minutes: 18
+        timeout-minutes: 28
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
+          CASES: ${{ github.event_name == 'schedule' && '' || inputs.baseline_cases }}
         run: |
+          if [ "$CASES" = "none" ]; then echo "skipped"; exit 0; fi
           git worktree add ../mr-review-baseline ea38ee7
-          python evals/run_eval.py --label baseline --src ../mr-review-baseline/src --model "$EVAL_MODEL"
+          python evals/run_eval.py --label baseline --src ../mr-review-baseline/src --model "$EVAL_MODEL" ${CASES:+--cases $CASES}
       - name: Show results
         if: always()
         run: |
-          for f in evals/results/*.md; do [ -f "$f" ] && cat "$f" | tee -a "$GITHUB_STEP_SUMMARY"; done
-          for f in evals/results/*.json; do [ -f "$f" ] && echo "== $f" && cat "$f"; done
+          # only files from this run (committed results are tracked by git)
+          for f in $(git ls-files --others evals/results | grep '\.md$'); do cat "$f" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          for f in $(git ls-files --others evals/results | grep '\.json$'); do echo "== $f"; cat "$f"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
