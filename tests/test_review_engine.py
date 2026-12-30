@@ -248,3 +248,27 @@ def test_unknown_model_404_is_raised_not_hidden(settings):
     engine, _ = engine_for(settings, [api_error(404, "models/x is not found")])
     with pytest.raises(Exception, match="404"):
         engine.review(make_mr(), no_fetch, max_files=20)
+
+
+def test_real_client_has_request_timeout(settings):
+    engine = ReviewEngine(settings)
+    assert engine._client._api_client._http_options.timeout == review_engine.REQUEST_TIMEOUT_MS
+
+
+def test_timeout_is_retried_then_succeeds(settings):
+    engine, client = engine_for(settings, [TimeoutError("read timed out"), response()])
+    run = engine.review(make_mr(), no_fetch, max_files=20)
+    assert run.status == ReviewStatus.complete and run.attempts == 2
+
+
+def test_persistent_timeout_fails_batch_not_run(settings):
+    engine, _ = engine_for(settings, [TimeoutError("read timed out")] * review_engine.MAX_ATTEMPTS)
+    run = engine.review(make_mr(), no_fetch, max_files=20)
+    assert run.status == ReviewStatus.failed
+    assert compute_verdict(run) == Verdict.review_failed
+
+
+def test_network_errors_include_sdk_http_client():
+    names = {cls.__name__ for cls in review_engine.NETWORK_ERRORS}
+    assert {"TimeoutError", "ConnectionError"} <= names
+    assert "TimeoutException" in names  # from httpx or httpx2, whichever google-genai uses

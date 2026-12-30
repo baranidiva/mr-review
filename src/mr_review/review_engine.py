@@ -61,6 +61,26 @@ FATAL_API_CODES = {400, 401, 403, 404}
 # google-genai 3.x defaults to the v1 API, where "-latest" aliases such as
 # gemini-flash-latest return 404. Pin the API version the tool was built for.
 GEMINI_API_VERSION = "v1beta"
+# Without a timeout a stuck request can hang the CLI forever (seen with busy models).
+REQUEST_TIMEOUT_MS = 120_000
+
+
+def _network_errors() -> tuple[type[Exception], ...]:
+    """Timeout and connection errors from whichever HTTP client google-genai uses."""
+    found: list[type[Exception]] = [TimeoutError, ConnectionError]
+    for module_name in ("httpx", "httpx2"):
+        try:
+            module = __import__(module_name)
+        except ImportError:
+            continue
+        for name in ("TimeoutException", "ConnectError"):
+            cls = getattr(module, name, None)
+            if isinstance(cls, type) and issubclass(cls, Exception):
+                found.append(cls)
+    return tuple(found)
+
+
+NETWORK_ERRORS = _network_errors()
 
 
 def _matches(path: str, globs: list[str]) -> bool:
@@ -151,7 +171,7 @@ class ReviewEngine:
     ):
         self._client = client or genai.Client(
             api_key=settings.require_google_api_key(),
-            http_options=genai_types.HttpOptions(api_version=GEMINI_API_VERSION),
+            http_options=genai_types.HttpOptions(api_version=GEMINI_API_VERSION, timeout=REQUEST_TIMEOUT_MS),
         )
         self.model = model
         self._status = status
@@ -211,6 +231,8 @@ class ReviewEngine:
                 if getattr(e, "code", None) in FATAL_API_CODES:
                     raise
                 result = None
+            except NETWORK_ERRORS:
+                result = None  # timed out or couldn't connect after retries
             if result is None:
                 run.failed_batches.append(paths)
                 continue
@@ -238,7 +260,7 @@ class ReviewEngine:
                 run.requests_made += 1
                 resp = self._generate(prompt, schema=None)
                 assessment = strip_verdict_lines((resp.text or "").strip())[:2500]
-            except genai_errors.APIError:
+            except (genai_errors.APIError, *NETWORK_ERRORS):
                 assessment = ""
         if not assessment:
             assessment = self._local_summary(run)
@@ -363,6 +385,13 @@ class ReviewEngine:
                 if code in (429, 500, 503) and attempt < MAX_ATTEMPTS - 1:
                     delay = min(2**attempt * 5, 60) + random.uniform(0, 2)
                     self._status(f"Gemini returned {code}, retrying in {delay:.0f}s...")
+                    self._sleep(delay)
+                    continue
+                raise
+            except NETWORK_ERRORS as e:
+                if attempt < MAX_ATTEMPTS - 1:
+                    delay = min(2**attempt * 5, 60) + random.uniform(0, 2)
+                    self._status(f"Gemini request failed ({type(e).__name__}), retrying in {delay:.0f}s...")
                     self._sleep(delay)
                     continue
                 raise
