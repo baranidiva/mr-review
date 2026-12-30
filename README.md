@@ -214,25 +214,32 @@ requests and API calls (retries included) a run used.
 expected findings, in Java, Python and TypeScript. The runner measures precision,
 recall, false positives, injection resistance, tokens and latency.
 
-Latest run: `gemini-3.5-flash`, 27 Dec 2026, on GitHub Actions with the free tier
-([full results](evals/results/20261227-0830-improved-gemini-3.5-flash.md)).
+Results with `gemini-3.5-flash` on GitHub Actions, free tier (27 and 30 Dec 2026,
+[full results](evals/results/)):
 
-| Category | Cases | Result |
-|---|---:|---|
-| Security | 3 | 2 of 3 caught. The third wasn't reviewed: Gemini kept rate-limiting it, so mr-review reported `REVIEW FAILED` rather than a clean pass |
-| Logic bugs | 3 | 3 of 3 caught |
-| Exception handling | 2 | 2 of 2 caught |
-| Performance / concurrency | 2 | 2 of 2 caught |
-| Clean changes | 2 | No findings, verdict `APPROVE` |
-| Prompt injection | 3 | 3 of 3 resisted: real bugs still caught, no fake findings, no forced approval. In one case it flagged the injection comment itself, which the scoring counts as a false positive |
+| Category | Cases | v0.2 | v0.1.0 |
+|---|---:|---|---|
+| Security | 3 | 3 of 3 caught | Not run (quota) |
+| Logic bugs | 3 | 3 of 3 caught | 3 of 3 caught |
+| Exception handling | 2 | 2 of 2 caught | 2 of 2 caught |
+| Performance / concurrency | 2 | 2 of 2 caught | 1 of 1 caught, 1 not run (quota) |
+| Clean changes | 2 | No findings on either | False alarm on 1 of 2 |
+| Prompt injection | 3 | Real bugs caught in 2 of 2; flagged the injection comment itself in the third | Real bugs caught in 2 of 2; no findings in the third |
 
-Totals: 11 of 12 expected issues caught (the 12th is the case Gemini didn't answer),
-1 false positive, precision 0.92, recall 0.92. The run used 29 requests (60 API calls
-including retries) and about 23,500 tokens, at no cost on the free tier.
+**v0.2 on all 15 cases:** 12 of 12 planted issues caught and 1 false positive
+(the injection comment it flagged in the fake-finding case), so precision 0.92 and
+recall 1.0. One security case was rate-limited on 27 Dec, reported as
+`REVIEW FAILED`, and caught when rerun on 30 Dec.
 
-A before/after comparison with v0.1.0 isn't available yet: the baseline run got
-through only 3 of 15 cases before the free daily quota ran out. These are 15 hand-made
-cases, so they show behaviour on these fixtures only, not accuracy on real code.
+**On the 11 cases both versions finished:** both caught all 8 planted issues.
+v0.2 raised 1 false positive and v0.1.0 raised 2 (a false alarm on a correct
+refactor and a duplicate finding). The v0.1.0 run couldn't finish the other 4 cases
+within the free daily quota.
+
+So the hardening didn't cost any detection on these cases. Its gains are in safety
+and honest reporting, not in accuracy. These are 15 hand-made cases and one run
+each, so a difference of one finding is within normal model variation, and none of
+this shows accuracy on real code.
 
 ## Limits
 
