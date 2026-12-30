@@ -210,12 +210,12 @@ requests and API calls (retries included) a run used.
 
 ## Evaluation
 
-[`evals/`](evals/README.md) holds 15 small synthetic merge requests with labelled
+[`evals/`](https://github.com/baranidiva/mr-review/blob/main/evals/README.md) holds 15 small synthetic merge requests with labelled
 expected findings, in Java, Python and TypeScript. The runner measures precision,
 recall, false positives, injection resistance, tokens and latency.
 
 Results with `gemini-3.5-flash` on GitHub Actions, free tier (27 and 30 Dec 2026,
-[full results](evals/results/)):
+[full results](https://github.com/baranidiva/mr-review/tree/main/evals/results)):
 
 | Category | Cases | v0.2 | v0.1.0 |
 |---|---:|---|---|
@@ -270,8 +270,8 @@ The tests run offline with faked Gemini, GitHub and GitLab clients: URL and host
 prompt boundaries, model failures and retries, input bounds, coverage and verdicts,
 duplicate-free posting and CLI exit codes. GitHub Actions runs them on Python 3.11 to
 3.13 with read-only permissions and no secrets. A separate `eval` workflow runs the
-live evaluation by hand, using a `GOOGLE_API_KEY` repository secret. See [CHANGELOG.md](CHANGELOG.md).
+live evaluation by hand, using a `GOOGLE_API_KEY` repository secret. See [CHANGELOG.md](https://github.com/baranidiva/mr-review/blob/main/CHANGELOG.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/baranidiva/mr-review/blob/main/LICENSE).
