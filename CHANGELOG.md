@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (planned 0.2.0)
+## 0.2.0 (2026-12-30)
 
 ### Security
 - Only `https://` PR/MR URLs are accepted; URLs with user info are rejected.
@@ -56,7 +56,7 @@
 - `--max-files` must be at least 1.
 
 ### Testing and evaluation
-- 122 offline tests (up from 19) with faked Gemini, GitHub and GitLab: trusted
+- 127 offline tests (up from 19) with faked Gemini, GitHub and GitLab: trusted
   hosts, prompt boundaries, failures and retries, input bounds, coverage and
   verdicts, duplicate-free posting, partial retries, stale heads and CLI exit codes.
 - GitHub Actions runs the offline tests on Python 3.11 to 3.13 with read-only
