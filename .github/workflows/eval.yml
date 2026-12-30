@@ -86,7 +86,7 @@ jobs:
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
-          CASES: ${{ github.event_name == 'schedule' && 'sec-02' || inputs.improved_cases }}
+          CASES: ${{ github.event_name != 'workflow_dispatch' && 'sec-02' || inputs.improved_cases }}
         run: |
           if [ "$CASES" = "none" ]; then echo "skipped"; exit 0; fi
           python evals/run_eval.py --label improved --model "$EVAL_MODEL" ${CASES:+--cases $CASES}
@@ -96,7 +96,7 @@ jobs:
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
-          CASES: ${{ github.event_name == 'schedule' && '' || inputs.baseline_cases }}
+          CASES: ${{ github.event_name != 'workflow_dispatch' && '' || inputs.baseline_cases }}
         run: |
           if [ "$CASES" = "none" ]; then echo "skipped"; exit 0; fi
           git worktree add ../mr-review-baseline ea38ee7
