@@ -94,9 +94,7 @@ export GOOGLE_API_KEY=...    # Windows: set GOOGLE_API_KEY=...  (see Configurati
 mr-review https://github.com/owner/repo/pull/123
 ```
 
-The PyPI package appears with the first release published through
-[the publish workflow](https://github.com/baranidiva/mr-review/blob/main/.github/workflows/publish.yml). Until then, or to work on
-the code, install from source:
+To work on the code, install from source instead:
 
 ```bash
 git clone https://github.com/baranidiva/mr-review.git
