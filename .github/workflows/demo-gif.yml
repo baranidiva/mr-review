@@ -32,7 +32,7 @@ jobs:
           client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"],
                                 http_options=types.HttpOptions(api_version="v1beta"))
           pick = None
-          for model in ["gemini-flash-latest", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash"]:
+          for model in ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-flash-latest"]:
               try:
                   client.models.generate_content(model=model, contents="Reply with OK.")
                   pick = model
