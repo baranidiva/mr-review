@@ -14,6 +14,15 @@ lines, with an advisory verdict and a coverage report.
 - **Safe to re-run**: the same commit is never commented on twice
 - Treats PR content as untrusted, keeps tokens on their own host, and asks before sending private code to Gemini
 
+```bash
+pip install mr-review
+```
+
+![mr-review doing a dry-run review of a small PR in the terminal](https://raw.githubusercontent.com/baranidiva/mr-review/main/docs/demo.gif)
+
+*A real dry run on [a small test PR](https://github.com/baranidiva/mr-review/pull/9)
+(`gemini-3.5-flash`, v0.2.0). The wait for Gemini is shortened in the recording.*
+
 ## Demo
 
 A real run on a small test PR that adds two helper methods
@@ -78,6 +87,16 @@ section, for example:
 ## Quickstart
 
 Needs Python 3.11 or newer.
+
+```bash
+pip install mr-review
+export GOOGLE_API_KEY=...    # Windows: set GOOGLE_API_KEY=...  (see Configuration)
+mr-review https://github.com/owner/repo/pull/123
+```
+
+The PyPI package appears with the first release published through
+[the publish workflow](https://github.com/baranidiva/mr-review/blob/main/.github/workflows/publish.yml). Until then, or to work on
+the code, install from source:
 
 ```bash
 git clone https://github.com/baranidiva/mr-review.git
@@ -257,7 +276,6 @@ this shows accuracy on real code.
   GitLab posting hasn't been re-verified live since v0.2.
 - **Free-tier limits.** Free Gemini quotas are small and change; heavy use hits rate
   limits, which mr-review reports as an incomplete or failed review.
-- **Not on PyPI.** Install from source as shown above.
 
 ## Development
 
