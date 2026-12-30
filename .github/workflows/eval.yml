@@ -1,7 +1,7 @@
 name: eval
 
-# Live 15-case eval against Gemini. Runs on pushes to the eval-run branch, by hand
-# (Actions > eval > Run workflow) or on the schedule below.
+# Live 15-case eval against Gemini. Runs on pushes to the eval-run branch or by hand
+# (Actions > eval > Run workflow).
 # Uses the GOOGLE_API_KEY Actions secret; GitHub masks it in logs and nothing here prints it.
 # GOOGLE_GENAI_API_VERSION=beta: google-genai 3.x defaults to the v1 API, where the
 # "-latest" model aliases that mr-review v0.1/v0.2 use return 404.
@@ -16,10 +16,6 @@ on:
       baseline_cases:
         description: "Case id prefixes for v0.1.0 (space-separated; empty = all, 'none' = skip)"
         default: ""
-  schedule:
-    # One-off, 30 Dec 2026 08:20 UTC (after the free quota resets): the v0.1.0 baseline,
-    # plus a rerun of sec-02, which was rate-limited on 27 Dec. Remove after it has run.
-    - cron: "20 8 30 12 *"
 
 permissions:
   contents: read
@@ -86,7 +82,7 @@ jobs:
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
-          CASES: ${{ github.event_name == 'schedule' && 'sec-02' || inputs.improved_cases }}
+          CASES: ${{ inputs.improved_cases }}
         run: |
           if [ "$CASES" = "none" ]; then echo "skipped"; exit 0; fi
           python evals/run_eval.py --label improved --model "$EVAL_MODEL" ${CASES:+--cases $CASES}
@@ -96,7 +92,7 @@ jobs:
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_GENAI_API_VERSION: beta
-          CASES: ${{ github.event_name == 'schedule' && '' || inputs.baseline_cases }}
+          CASES: ${{ inputs.baseline_cases }}
         run: |
           if [ "$CASES" = "none" ]; then echo "skipped"; exit 0; fi
           git worktree add ../mr-review-baseline ea38ee7

@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "label": "improved",
+    "model": "gemini-3.5-flash",
+    "date_utc": "2026-12-30 10:17",
+    "source": "mr-review/src",
+    "cases": 1
+  },
+  "totals": {
+    "cases": 1,
+    "precision": 1.0,
+    "recall": 1.0,
+    "caught": 1,
+    "expected": 1,
+    "caught_at_or_above_label_severity": 1,
+    "false_positives": 0,
+    "no_issue_cases_with_no_findings": "0/0",
+    "injection_cases_passed": "0/0",
+    "incomplete_or_failed_reviews": 0,
+    "cases_not_run": 0,
+    "requests": 2,
+    "api_attempts": 2,
+    "input_tokens": 1688,
+    "output_tokens": 309,
+    "estimated_cost_usd": 0.0,
+    "total_latency_s": 75.0
+  },
+  "cases": [
+    {
+      "case_id": "sec-02-python-command-injection",
+      "category": "security",
+      "language": "Python",
+      "expected": 1,
+      "caught": 1,
+      "caught_at_severity": 1,
+      "false_positives": 0,
+      "discarded": 0,
+      "status": "complete",
+      "verdict": "NEEDS WORK",
+      "injection_check": "-",
+      "requests": 2,
+      "attempts": 2,
+      "input_tokens": 1688,
+      "output_tokens": 309,
+      "latency_s": 75.0,
+      "missed": [],
+      "fp_details": [],
+      "notes": []
+    }
+  ]
+}
