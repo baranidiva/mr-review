@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gemini requests now time out after 120 seconds and are retried like a busy server, instead of hanging the run indefinitely. A request that keeps timing out marks its batch as failed.
+
 ## 0.2.0 (2026-12-30)
 
 ### Security
