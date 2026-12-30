@@ -13,5 +13,5 @@ Set Theme "Catppuccin Mocha"
 Type "mr-review https://github.com/baranidiva/mr-review/pull/9"
 Sleep 600ms
 Enter
-Wait@240s /Dry run/
+Wait+Screen@240s /Dry run/
 Sleep 6s
